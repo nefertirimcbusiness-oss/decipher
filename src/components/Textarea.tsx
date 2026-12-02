@@ -5,9 +5,10 @@ import React from "react";
 interface TextareaProps extends React.TextareaHTMLAttributes<HTMLTextAreaElement> {
   label?: string;
   error?: string;
+  helperText?: string;
 }
 
-export function Textarea({ label, error, className = "", id, ...props }: TextareaProps) {
+export function Textarea({ label, error, helperText, className = "", id, ...props }: TextareaProps) {
   const textareaId = id || label?.toLowerCase().replace(/\s+/g, "-");
 
   return (
@@ -23,6 +24,9 @@ export function Textarea({ label, error, className = "", id, ...props }: Textare
         {...props}
       />
       {error && <p className="error-message">{error}</p>}
+      {helperText && !error && (
+        <p className="text-xs text-muted mt-0.5">{helperText}</p>
+      )}
     </div>
   );
 }
