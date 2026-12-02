@@ -3,8 +3,13 @@
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { Button, Input, Textarea, Modal, SavidBubble, UserMessageBubble, SavidArt } from "@/components";
+import { Button, Textarea, Modal, SavidBubble, UserMessageBubble, SavidArt } from "@/components";
 import { entries, savid, auth, Entry } from "@/lib/api";
+
+// Owner decision (2026-11-14): a reason for editing must be at least 250
+// characters. The API enforces it — this copy exists so the rule is visible in
+// the form before submitting, and must stay in step with api/lib/edit-reason.js.
+const MIN_EDIT_REASON_LENGTH = 250;
 
 export default function EntryDetailPage() {
   const params = useParams();
@@ -21,6 +26,7 @@ export default function EntryDetailPage() {
   const [showRemoveModal, setShowRemoveModal] = useState(false);
   const [removing, setRemoving] = useState(false);
   const [removeError, setRemoveError] = useState("");
+  const [editError, setEditError] = useState("");
 
   useEffect(() => {
     if (!auth.isAuthenticated() || !params.id) return;
@@ -33,14 +39,17 @@ export default function EntryDetailPage() {
   }, [params.id]);
 
   const handleEditSubmit = async () => {
-    if (!entry || !editReason.trim()) return;
+    if (!entry || editReason.trim().length < MIN_EDIT_REASON_LENGTH) return;
+    setEditError("");
     try {
       const updated = await entries.update(entry.id, { content: editContent, reason: editReason });
       setEntry(updated);
       setShowEditModal(false);
       setEditReason("");
     } catch (err) {
-      console.error("Edit failed:", err);
+      // The API decides whether a reason is good enough; its message says what
+      // to do about it, so show it rather than swallowing it into the console.
+      setEditError(err instanceof Error ? err.message : "That reason could not be saved.");
     }
   };
 
@@ -180,13 +189,29 @@ export default function EntryDetailPage() {
         </div>
       </Modal>
 
-      <Modal isOpen={showEditModal} onClose={() => setShowEditModal(false)} title="✏️ Edit Memory">
+      <Modal isOpen={showEditModal} onClose={() => { setShowEditModal(false); setEditError(""); }} title="✏️ Edit Memory">
         <div className="flex flex-col gap-4">
           <Textarea label="Edit your entry" rows={6} value={editContent} onChange={(e) => setEditContent(e.target.value)} />
-          <Input label="Reason for edit" placeholder="Why are you making this change?" value={editReason} onChange={(e) => setEditReason(e.target.value)} />
+          {/* The API is the source of truth for this rule: at least 250 characters,
+              written as real sentences. The form shows the same requirement so it
+              is visible before the user submits, and repeats the API's message if
+              it still refuses. */}
+          <Textarea
+            label="Reason for edit"
+            rows={4}
+            placeholder="Why are you making this change? Write it in a sentence or two."
+            value={editReason}
+            onChange={(e) => { setEditReason(e.target.value); setEditError(""); }}
+            error={editError || undefined}
+            helperText={
+              editReason.trim().length < MIN_EDIT_REASON_LENGTH
+                ? `${editReason.trim().length} of ${MIN_EDIT_REASON_LENGTH} characters — explain the change in at least a sentence or two.`
+                : "This will be saved with the page as the record of why it changed."
+            }
+          />
           <div className="flex gap-3 mt-2">
-            <Button variant="secondary" onClick={() => setShowEditModal(false)}>Cancel</Button>
-            <Button onClick={handleEditSubmit} disabled={!editReason.trim()}>Save Edit</Button>
+            <Button variant="secondary" onClick={() => { setShowEditModal(false); setEditError(""); }}>Cancel</Button>
+            <Button onClick={handleEditSubmit} disabled={editReason.trim().length < MIN_EDIT_REASON_LENGTH}>Save Edit</Button>
           </div>
         </div>
       </Modal>

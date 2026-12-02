@@ -13,6 +13,7 @@ import {
   uploadErrorHandler
 } from '../lib/upload-limits.js';
 import { verifyEvidenceFile } from '../lib/evidence-sniff.js';
+import { checkEditReason } from '../lib/edit-reason.js';
 import fs from 'fs';
 import path from 'path';
 
@@ -149,8 +150,12 @@ router.put('/:id', async (req, res) => {
   const entryId = req.params.id;
   const { title, content, reason } = req.body;
 
-  if (!reason) {
-    return res.status(400).json({ error: 'Edit reason is required' });
+  // The reason is what keeps the record honest, so the server decides whether it
+  // is good enough: at least 250 characters and not gibberish. The edit form
+  // shows the same rule, but this is the check that counts.
+  const verdict = checkEditReason(reason);
+  if (!verdict.ok) {
+    return res.status(400).json({ error: verdict.error, code: verdict.code });
   }
 
   try {
@@ -160,7 +165,7 @@ router.put('/:id', async (req, res) => {
     const previousContent = entries[0].content;
     const editId = uuidv4();
 
-    query('INSERT INTO edits (id, entry_id, previous_content, edit_reason) VALUES (?, ?, ?, ?)', [editId, entryId, previousContent, reason]);
+    query('INSERT INTO edits (id, entry_id, previous_content, edit_reason) VALUES (?, ?, ?, ?)', [editId, entryId, previousContent, verdict.reason]);
     query('UPDATE entries SET title = ?, content = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?', [title, content, entryId]);
 
     res.json({ message: 'Entry updated successfully' });
